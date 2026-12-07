@@ -1,0 +1,10 @@
+bin/
+obj/
+dist/
+dist-lite/
+.vs/
+*.user
+*.suo
+*.log
+*.png
+*.layout.txt
