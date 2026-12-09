@@ -578,7 +578,16 @@ namespace ImeReconvert
                         }
                         Log("trigger pressed but conditions not met. buf='" + _buf + "'");
                     }
-                    else if (IsLetter(vk)) TrackLetter(vk);
+                    else if (IsLetter(vk))
+                    {
+                        bool modHeld = Native.Down(Native.VK_CONTROL) || Native.Down(Native.VK_MENU);
+                        ApplyTrackedChar(_buf, char.ToLower((char)vk), modHeld, false, ref _lastTick, Environment.TickCount, IDLE_MS);
+                    }
+                    else if (vk == Native.VK_SPACE)
+                    {
+                        bool modHeld = Native.Down(Native.VK_CONTROL) || Native.Down(Native.VK_MENU) || Native.Down(Native.VK_SHIFT);
+                        ApplyTrackedChar(_buf, ' ', modHeld, true, ref _lastTick, Environment.TickCount, IDLE_MS);
+                    }
                     else if (vk == Native.VK_BACK)
                     {
                         bool modHeld = Native.Down(Native.VK_CONTROL) || Native.Down(Native.VK_MENU);
@@ -618,11 +627,21 @@ namespace ImeReconvert
                 case 0x0D: case 0x1B:
                 case 0x25: case 0x26: case 0x27: case 0x28:
                 case 0x24: case 0x23: case 0x21: case 0x22: case 0x2E:
-                case 0x20: case 0xBE: case 0xBC: case 0xBA: case 0xBF:
+                case 0xBE: case 0xBC: case 0xBA: case 0xBF:
                 case 0xBD: case 0xBB: case 0xDC: case 0xDE: case 0xDB: case 0xDD:
                     return true;
                 default: return false;
             }
+        }
+
+        internal static void ApplyTrackedChar(StringBuilder buf, char ch, bool hasBlockingMod, bool requireNonEmpty, ref int lastTick, int nowTick, int idleMs, int maxLen = 128)
+        {
+            if (hasBlockingMod) { buf.Clear(); return; }
+            if (unchecked(nowTick - lastTick) > idleMs) buf.Clear();
+            if (requireNonEmpty && buf.Length == 0) return;
+            buf.Append(ch);
+            lastTick = nowTick;
+            if (buf.Length > maxLen) buf.Remove(0, buf.Length - maxLen);
         }
 
         internal static void ApplyBackspace(StringBuilder buf, bool hasCtrlOrAlt, ref int lastTick, int nowTick, int idleMs)
@@ -632,15 +651,6 @@ namespace ImeReconvert
             if (unchecked(nowTick - lastTick) > idleMs) { buf.Clear(); return; }
             buf.Remove(buf.Length - 1, 1);
             lastTick = nowTick;
-        }
-
-        private void TrackLetter(ushort vk)
-        {
-            if (Native.Down(Native.VK_CONTROL) || Native.Down(Native.VK_MENU)) { _buf.Clear(); return; }
-            if (unchecked(Environment.TickCount - _lastTick) > IDLE_MS) _buf.Clear();
-            _buf.Append(char.ToLower((char)vk));
-            _lastTick = Environment.TickCount;
-            if (_buf.Length > 64) _buf.Remove(0, _buf.Length - 64);
         }
 
         private bool ShouldConvert(out string payload)
@@ -654,12 +664,13 @@ namespace ImeReconvert
             return true;
         }
 
-        private static bool IsPlausiblePinyin(string s)
+        internal static bool IsPlausiblePinyin(string s)
         {
-            if (s.Length < 1 || s.Length > 64) return false;
+            if (string.IsNullOrEmpty(s) || s.Length > 128) return false;
             bool vowel = false;
             foreach (char c in s)
             {
+                if (c == ' ') continue;
                 if (c < 'a' || c > 'z') return false;
                 if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == 'v') vowel = true;
             }
@@ -899,12 +910,12 @@ namespace ImeReconvert
 
                 for (int i = 0; i < 3 && got != null && got != sentinel; i++)
                 {
-                    string g = got.Trim();
+                    string g = got.Trim('\r', '\n');
                     if (string.Equals(g, s, StringComparison.OrdinalIgnoreCase)) break;
 
                     int delta;
                     if (g.EndsWith(s, StringComparison.OrdinalIgnoreCase)) delta = -(g.Length - s.Length);
-                    else if (s.EndsWith(g, StringComparison.OrdinalIgnoreCase)) delta = s.Length - g.Length;
+                    else if (g.Length > 0 && s.EndsWith(g, StringComparison.OrdinalIgnoreCase)) delta = s.Length - g.Length;
                     else break;
                     if (delta == 0) break;
 
@@ -914,7 +925,7 @@ namespace ImeReconvert
                     got = CopyAndRead(sentinel);
                 }
 
-                if (got == null || got == sentinel || !string.Equals(got.Trim(), s, StringComparison.OrdinalIgnoreCase))
+                if (got == null || got == sentinel || !string.Equals(got.Trim('\r', '\n'), s, StringComparison.OrdinalIgnoreCase))
                 {
                     Log("  select verify FAILED (got='" + (got ?? "<null>") + "')");
                     return 0;
@@ -924,15 +935,13 @@ namespace ImeReconvert
                     return -1;
 
                 string got2 = CopyAndRead(sentinel);
-                if (got2 == null || got2 == sentinel || !string.Equals(got2.Trim(), s, StringComparison.OrdinalIgnoreCase))
+                if (got2 == null || got2 == sentinel || !string.Equals(got2.Trim('\r', '\n'), s, StringComparison.OrdinalIgnoreCase))
                 {
                     Log("  selection lost after toggle (got='" + (got2 ?? "<null>") + "')");
                     return -1;
                 }
 
-                var type = new List<Native.KeyEv>();
-                foreach (char c in s) { ushort vk = (ushort)char.ToUpperInvariant(c); type.Add(new Native.KeyEv(vk, false)); type.Add(new Native.KeyEv(vk, true)); }
-                Native.SendEvents(type);
+                Native.SendEvents(BuildRetypeEvents(s));
                 Log("  seamless select-replace OK '" + s + "'");
                 return 1;
             }
@@ -999,6 +1008,19 @@ namespace ImeReconvert
             Native.SendEvents(ev);
         }
 
+        internal static List<Native.KeyEv> BuildRetypeEvents(string s)
+        {
+            var typeEv = new List<Native.KeyEv>();
+            foreach (char c in s)
+            {
+                if (c == ' ') continue;
+                ushort vk = (ushort)char.ToUpperInvariant(c);
+                typeEv.Add(new Native.KeyEv(vk, false));
+                typeEv.Add(new Native.KeyEv(vk, true));
+            }
+            return typeEv;
+        }
+
         private void DoClearRetype(string s, bool capsWasOn)
         {
             // 先切中文并校验确实已进入中文态，再分两批完成"退格"与"重打"，避免输入法在未切换或清字竞态下输出英文
@@ -1010,9 +1032,7 @@ namespace ImeReconvert
 
             Thread.Sleep(15);
 
-            var typeEv = new List<Native.KeyEv>();
-            foreach (char c in s) { ushort vk = (ushort)char.ToUpperInvariant(c); typeEv.Add(new Native.KeyEv(vk, false)); typeEv.Add(new Native.KeyEv(vk, true)); }
-            Native.SendEvents(typeEv);
+            Native.SendEvents(BuildRetypeEvents(s));
             Log("  clear+retype (verified) '" + s + "'");
         }
 
@@ -1335,6 +1355,29 @@ namespace ImeReconvert
                     failures.Add("Test 10c failed: CapsLock on + Chinese IME should convert");
                 if (Native.ShouldIgnoreForChineseIme(true, false))
                     failures.Add("Test 10d failed: CapsLock on + English IME should convert");
+
+                // 11) Space handling in buffer and retype events
+                var spBuf = new StringBuilder();
+                int spTick = 1000;
+                TrayContext.ApplyTrackedChar(spBuf, ' ', false, true, ref spTick, 1050, 3000);
+                if (spBuf.Length != 0)
+                    failures.Add($"Test 11a failed: leading space should not be tracked, got '{spBuf}'");
+
+                foreach (char ch in "ni hao")
+                    TrayContext.ApplyTrackedChar(spBuf, ch, false, ch == ' ', ref spTick, spTick + 20, 3000);
+                if (spBuf.ToString() != "ni hao" || !TrayContext.IsPlausiblePinyin(spBuf.ToString()))
+                    failures.Add($"Test 11b failed: expected plausible 'ni hao', got '{spBuf}'");
+
+                var evs = TrayContext.BuildRetypeEvents(spBuf.ToString());
+                if (evs.Count != 10)
+                    failures.Add($"Test 11c failed: expected 10 retype key events (5 letters x 2), got {evs.Count}");
+
+                TrayContext.ApplyTrackedChar(spBuf, ' ', true, true, ref spTick, spTick + 20, 3000);
+                if (spBuf.Length != 0)
+                    failures.Add($"Test 11d failed: Shift+Space / modified Space should clear buffer, got '{spBuf}'");
+
+                if (TrayContext.IsPlausiblePinyin("   "))
+                    failures.Add("Test 11e failed: whitespace-only should not be plausible pinyin");
 
                 using (var m = new Win11MenuForm(SampleItems()))
                 {

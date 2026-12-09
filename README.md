@@ -20,7 +20,7 @@
   - 正常中文态下按下触发键自动忽略并原样放行，不干扰正常打字（例如回车输入字母）。
   - `CapsLock` 开启时支持触发：先自动关闭大写锁定；若关闭后本身已处于中文态则跳过切换键，否则切至中文后再回灌。
 - **切换校验与防误覆盖**：通过跨进程 `WM_IME_CONTROL`（`IMC_GETOPENSTATUS` / `IMC_GETCONVERSIONMODE`）校验确实进入中文态后再删字重打，失败时自动重试或安全中止，避免把原字母删掉后重打一遍英文。
-- **支持中途退格修正**：输入过程中按 `Backspace` 会同步修正内部字符缓冲而非整串丢弃（`Ctrl/Alt+Backspace`、方向键、标点或鼠标点击仍会重置缓冲）。
+- **支持空格与中途退格修正**：输入过程中按 `Space` 不会在空格处截断（回灌时会完整删除含空格在内的整段文本并合并拼音重新输入），按 `Backspace` 会同步修正内部字符缓冲而非整串丢弃（`Ctrl/Alt+Backspace`、方向键、标点或鼠标点击仍会重置缓冲）。
 - **中/英切换键自动探测**：首次启动（`ImeToggle = "Auto"`）或手动点击“自动检测”，通过受控测试输入框实测识别当前输入法的切换键（`Shift / Ctrl / Ctrl+Space / Shift+Space`）。
 - **Win11 风格托盘与设置界面**：自绘深/浅色主题自适应、Per-System DPI 缩放、WinUI 3 风格设置页（可折叠卡片、下拉弹层、开关滑块），支持**双击托盘打开设置**与**管理员权限开机自启**（基于计划任务 `HighestAvailable`，登录后免 UAC 弹窗）。
 
@@ -56,8 +56,8 @@
 
 | 版本 | Release 文件名 / 本地路径 | 说明 |
 |---|---|---|
-| **便携版**（推荐） | `ImeReconvert-v1.0.0-portable-win-x64.exe`（本地 `dist\ImeReconvert.exe`） | 自包含 .NET 9 运行时，单文件约 100 MB，双击即用 |
-| **轻量版** | `ImeReconvert-v1.0.0-lite-win-x64.exe`（本地 `dist-lite\ImeReconvert.exe`） | 约 0.4 MB，需本机已安装 [.NET 9 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/9.0) |
+| **便携版**（推荐） | `ImeReconvert-v1.0.1-portable-win-x64.exe`（本地 `dist\ImeReconvert.exe`） | 自包含 .NET 9 运行时，单文件约 100 MB，双击即用 |
+| **轻量版** | `ImeReconvert-v1.0.1-lite-win-x64.exe`（本地 `dist-lite\ImeReconvert.exe`） | 约 0.4 MB，需本机已安装 [.NET 9 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/9.0) |
 
 ### 2. 首次配置
 
