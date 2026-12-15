@@ -7,9 +7,11 @@
 ![Architecture](https://img.shields.io/badge/IME-Win32%20%2F%20IMM32%20%2F%20TSF-2EA44F?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
 
+> 当前版本：**v1.0.2** · [Release Notes](https://github.com/tom613951/ImeReconvert/releases/tag/v1.0.2)
+
 在专注看键盘打字时，经常会在输入法处于**英文状态**或误开 **`CapsLock`** 的情况下敲出一整串拼音（例如 `nihao`）。**ImeReconvert** 通过低级键盘钩子记录最近 3 秒内的连续字母输入，按下自定义触发键后，自动校验/切换至中文输入态并将原拼音回灌给当前系统输入法重新组词，**不内置自研词库，完全复用系统输入法引擎**。
 
-> **测试范围说明**：本项目目前仅在本地 Windows 环境下基于 **微信输入法（WeType）** 完成实际使用与测试；其它基于标准 Windows IME 接口的输入法（如微软拼音、搜狗等）理论兼容但**尚未实测**，欢迎提交反馈或 PR。
+> **测试范围说明**：本项目已在本地 Windows 环境基于 **微信输入法（WeType 3.0.4.16）** 完成端到端实测；其它基于标准 Windows IME 接口的输入法（如微软拼音、搜狗等）理论兼容但**尚未实测**，欢迎提交反馈或 PR。
 
 ---
 
@@ -23,6 +25,14 @@
 - **支持空格与中途退格修正**：输入过程中按 `Space` 不会在空格处截断（回灌时会完整删除含空格在内的整段文本并合并拼音重新输入），按 `Backspace` 会同步修正内部字符缓冲而非整串丢弃（`Ctrl/Alt+Backspace`、方向键、标点或鼠标点击仍会重置缓冲）。
 - **中/英切换键自动探测**：首次启动（`ImeToggle = "Auto"`）或手动点击“自动检测”，通过受控测试输入框实测识别当前输入法的切换键（`Shift / Ctrl / Ctrl+Space / Shift+Space`）。
 - **Win11 风格托盘与设置界面**：自绘深/浅色主题自适应、Per-System DPI 缩放、WinUI 3 风格设置页（可折叠卡片、下拉弹层、开关滑块），支持**双击托盘打开设置**与**管理员权限开机自启**（基于计划任务 `HighestAvailable`，登录后免 UAC 弹窗）。
+
+## 更新日志
+
+### v1.0.2（2026-12-15）
+
+- **升级 .NET 10**：目标框架由 `net9.0-windows` 升级为 `net10.0-windows`，同步 SDK / 运行时与自测路径说明。
+- **稳定性与细节打磨**：修复快捷键标点/特殊键往返解析、切换失败后误敲 AutoCommit 空格、Win10 字体回退、边界键遗漏、StartupManager 超时与 ToggleDetector 重入等；补齐键盘焦点/无障碍细节与单实例保护。
+- **实机验证**：微信输入法 WeType 3.0.4.16 端到端按键回灌与 UAC 开机自启计划任务实测通过；详见 [verification-report.md](scratch/verification-report.md) 与 [real-machine-verification-report.md](scratch/real-machine-verification-report.md)。
 
 ---
 
@@ -56,8 +66,8 @@
 
 | 版本 | Release 文件名 / 本地路径 | 说明 |
 |---|---|---|
-| **便携版**（推荐） | `ImeReconvert-v1.0.1-portable-win-x64.exe`（本地 `dist\ImeReconvert.exe`） | 自包含 .NET 10 运行时，单文件约 100 MB，双击即用 |
-| **轻量版** | `ImeReconvert-v1.0.1-lite-win-x64.exe`（本地 `dist-lite\ImeReconvert.exe`） | 约 0.4 MB，需本机已安装 [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) |
+| **便携版**（推荐） | `ImeReconvert-v1.0.2-portable-win-x64.exe`（本地 `dist\ImeReconvert.exe`） | 自包含 .NET 10 运行时，单文件约 100 MB，双击即用 |
+| **轻量版** | `ImeReconvert-v1.0.2-lite-win-x64.exe`（本地 `dist-lite\ImeReconvert.exe`） | 约 0.4 MB，需本机已安装 [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) |
 
 ### 2. 首次配置
 

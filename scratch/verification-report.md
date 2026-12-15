@@ -79,3 +79,9 @@ dotnet publish .\ImeReconvert.csproj -c Release -r win-x64 --self-contained true
 - 已按用户要求用本机微信输入法完成端到端按键回灌与 UAC 计划任务实机验证（见上）。
 - 仍未验证微软拼音（本机唯一输入法是微信输入法）、ToggleDetector 实机自动识别、CapsLock 分支、非 Shift 切换键的实机路径，以及真正注销/登录触发的 LogonTrigger（只实跑 `/Run`）。
 - 已实测 Release 构建、内置 --self-test、轻量版与自包含版单文件 publish 及各自 --self-test。
+
+## v1.0.2 发布打包
+
+- 版本元数据：`Version=1.0.2`、`AssemblyVersion=1.0.2.0`、`FileVersion=1.0.2.0`（`ProductVersion=1.0.2`）。
+- `dist\ImeReconvert-v1.0.2-portable-win-x64.exe`：107,976,068 字节，SHA256 `28A18A177E855606FBB1D1AEB1265605DAEFE37A6BEBFF0D6FFFC4DD7253B113`，`--self-test` 退出码 0 / SELF_TEST_PASS。
+- `dist-lite\ImeReconvert-v1.0.2-lite-win-x64.exe`：449,727 字节，SHA256 `500017A8BD806412520555857657B5FE44B93A85553D3A036D4DF5E1FDF7D5AD`，`--self-test` 退出码 0 / SELF_TEST_PASS。
