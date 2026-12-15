@@ -348,10 +348,10 @@ namespace ImeReconvert
 
                 TextRenderer.DrawText(g, _hdrTitle, _titleFont,
                     new Rectangle(S(16), S(12), Math.Max(10, Width - S(72)), S(20)), _fg,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
                 TextRenderer.DrawText(g, _hdrDesc, _descFont,
                     new Rectangle(S(16), S(36), Math.Max(10, Width - S(72)), S(20)), _desc,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
 
                 float cx = Width - S(28);
                 float cy = headerH / 2f;
@@ -471,6 +471,7 @@ namespace ImeReconvert
                      ControlStyles.SupportsTransparentBackColor, true);
             BackColor = Color.Transparent;
             Cursor = Cursors.Hand;
+            AccessibleRole = AccessibleRole.CheckButton;
             SetStyle(ControlStyles.Selectable, true);
             TabStop = true;
 
@@ -602,6 +603,18 @@ namespace ImeReconvert
             base.OnMouseUp(e);
         }
 
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            if (!Capture && _pressed)
+            {
+                _pressed = false;
+                _dragging = false;
+                StartPress(0f);
+                Invalidate();
+            }
+            base.OnMouseCaptureChanged(e);
+        }
+
         protected override void OnEnabledChanged(EventArgs e)
         {
             base.OnEnabledChanged(e);
@@ -616,6 +629,9 @@ namespace ImeReconvert
             }
             Invalidate();
         }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
         protected override bool IsInputKey(Keys keyData)
         {
@@ -744,6 +760,14 @@ namespace ImeReconvert
             using (var thumbPath = UiTheme.RoundF(new RectangleF(thumbX, thumbY, thumbW, thumbH), thumbH / 2f))
             using (var b = new SolidBrush(thumbColor))
                 g.FillPath(b, thumbPath);
+
+            if (Focused)
+            {
+                Color focusColor = p >= 0.5f ? (_dark ? Color.Black : Color.White) : (_dark ? UiTheme.AccentDark : UiTheme.Accent);
+                using (var fp = new Pen(focusColor, Math.Max(1f, DpiScale)))
+                using (var freq = UiTheme.RoundF(RectangleF.Inflate(trackR, -1.5f, -1.5f), Math.Max(1f, (h - 3f) / 2f)))
+                    g.DrawPath(fp, freq);
+            }
         }
 
         protected override void Dispose(bool disposing)

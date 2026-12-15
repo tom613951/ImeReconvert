@@ -97,9 +97,16 @@ namespace ImeReconvert
             _cbToggle.Select(imeToggle);
             if (_cbToggle.SelectedIndex < 0)
             {
-                var list = new System.Collections.Generic.List<string>(_cbToggle.Items) { imeToggle };
-                _cbToggle.Items = list.ToArray();
-                _cbToggle.Select(imeToggle);
+                if (!string.IsNullOrWhiteSpace(imeToggle) && !imeToggle.Equals("Auto", StringComparison.OrdinalIgnoreCase))
+                {
+                    var list = new System.Collections.Generic.List<string>(_cbToggle.Items) { imeToggle };
+                    _cbToggle.Items = list.ToArray();
+                    _cbToggle.Select(imeToggle);
+                }
+                else
+                {
+                    _cbToggle.Select("Shift");
+                }
             }
             _cbToggle.DropDownOpening += (s, e) => StopCapture(true);
 
@@ -108,17 +115,31 @@ namespace ImeReconvert
             btnDetect.Click += (s, e) =>
             {
                 StopCapture(true);
-                string k = ToggleDetector.Detect();
-                if (!string.IsNullOrEmpty(k))
+                btnDetect.Enabled = false;
+                _ok.Enabled = false;
+                _cancel.Enabled = false;
+                _btnRec.Enabled = false;
+                try
                 {
-                    var list = new System.Collections.Generic.List<string>(_cbToggle.Items);
-                    if (!list.Contains(k)) { list.Add(k); _cbToggle.Items = list.ToArray(); }
-                    _cbToggle.Select(k);
-                    MessageBox.Show(this, "已识别输入法切换键：" + k, "自动检测", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    string k = ToggleDetector.Detect();
+                    if (!string.IsNullOrEmpty(k))
+                    {
+                        var list = new System.Collections.Generic.List<string>(_cbToggle.Items);
+                        if (!list.Contains(k)) { list.Add(k); _cbToggle.Items = list.ToArray(); }
+                        _cbToggle.Select(k);
+                        MessageBox.Show(this, "已识别输入法切换键：" + k, "自动检测", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        MessageBox.Show(this, "未能自动识别，请手动选择切换键。", "自动检测", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
                 }
-                else
+                finally
                 {
-                    MessageBox.Show(this, "未能自动识别，请手动选择切换键。", "自动检测", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    btnDetect.Enabled = true;
+                    _ok.Enabled = true;
+                    _cancel.Enabled = true;
+                    _btnRec.Enabled = true;
                 }
             };
             var row2 = MakeRow(246, 34);
@@ -151,6 +172,11 @@ namespace ImeReconvert
             {
                 StopCapture(true);
                 Trigger = _txtTrigger.Value;
+                if (!Hotkey.TryParse(Trigger, out _))
+                {
+                    MessageBox.Show(this, "触发快捷键无法识别，请重新录入。", "ImeReconvert", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
                 ImeToggle = _cbToggle.SelectedItem;
                 AutoCommit = _swAuto.Checked;
                 Beep = _swBeep.Checked;
@@ -162,6 +188,14 @@ namespace ImeReconvert
             Controls.Add(_ok);
             AcceptButton = _ok;
             CancelButton = _cancel;
+
+            _txtTrigger.AccessibleName = "触发快捷键";
+            _btnRec.AccessibleName = "录入触发快捷键";
+            _cbToggle.AccessibleName = "中/英切换键";
+            btnDetect.AccessibleName = "自动检测切换键";
+            _swAuto.AccessibleName = "回灌后自动选第一个候选";
+            _swBeep.AccessibleName = "操作时发出提示音";
+            _swAutoStart.AccessibleName = "开机自启（管理员）";
 
             LayoutAll();
 
@@ -243,8 +277,7 @@ namespace ImeReconvert
 
         private static Font TitleFont()
         {
-            try { return new Font("Segoe UI Variable Display", 15f, FontStyle.Bold); }
-            catch { return new Font("Segoe UI", 15f, FontStyle.Bold); }
+            return UiTheme.CreateFont(new[] { "Segoe UI Variable Display", "Segoe UI" }, 15f, FontStyle.Bold);
         }
 
         private Panel MakeRow(int rightW, int h)
@@ -293,7 +326,7 @@ namespace ImeReconvert
                     StopCapture(true);
                     return true;
                 }
-                if (code == Keys.ControlKey || code == Keys.ShiftKey || code == Keys.Menu || code == Keys.None)
+                if (Hotkey.IsModifierKey(code) || code == Keys.None || code == Keys.CapsLock)
                     return true;
                 if (mods == Keys.None && (code == Keys.Enter || code == Keys.Return || code == Keys.Space || code == Keys.Tab || code == Keys.Back))
                     return true;

@@ -1,0 +1,6 @@
+2026-12-15 17:08:20.684  started. trigger=F9 toggle=Shift
+2026-12-15 17:08:21.672  convert start: 'nihao' toggle=Shift caps=False front='ImeReconvert WeChat E2E' hkl=0x8040804 ime=0xAF0968 open=0 conv=0x1
+2026-12-15 17:08:21.691    切换键是 Shift，选中与切中英冲突 -> 改用清空再输入
+2026-12-15 17:08:21.753    switched to Chinese (hkl=0x8040804 ime=0xAF0968 open=1 conv=0x1)
+2026-12-15 17:08:21.819    clear+retype (verified) 'nihao'
+2026-12-15 17:08:21.819  convert done

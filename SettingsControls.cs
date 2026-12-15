@@ -28,26 +28,23 @@ namespace ImeReconvert
             return false;
         }
 
-        public static Font Font(float size, FontStyle style = FontStyle.Regular)
+        public static Font CreateFont(string[] families, float size, FontStyle style = FontStyle.Regular)
         {
-            try { return new Font("Segoe UI Variable Text", size, style); }
-            catch { return new Font("Segoe UI", size, style); }
-        }
-
-        public static Font IconFont(float size)
-        {
-            foreach (var name in new[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" })
+            foreach (var name in families)
             {
                 try
                 {
-                    var f = new Font(name, size, FontStyle.Regular);
+                    var f = new Font(name, size, style);
                     if (f.Name == name) return f;
                     f.Dispose();
                 }
                 catch { }
             }
-            return new Font("Segoe UI", size);
+            return new Font("Segoe UI", size, style);
         }
+
+        public static Font Font(float size, FontStyle style = FontStyle.Regular)
+            => CreateFont(new[] { "Segoe UI Variable Text", "Segoe UI" }, size, style);
 
         public static readonly Color LightBg = Color.FromArgb(243, 243, 243);
         public static readonly Color DarkBg = Color.FromArgb(32, 32, 32);
@@ -246,6 +243,9 @@ namespace ImeReconvert
             base.OnMouseUp(e);
         }
 
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
         protected override void OnEnabledChanged(EventArgs e)
         {
             base.OnEnabledChanged(e);
@@ -353,6 +353,13 @@ namespace ImeReconvert
                 using (var b = new SolidBrush(bg)) g.FillPath(b, path);
                 if (border.A > 0)
                     using (var pen = new Pen(border)) g.DrawPath(pen, path);
+            }
+            if (Focused && Enabled)
+            {
+                Color focus = Primary ? (_dark ? Color.Black : Color.White) : (_dark ? UiTheme.AccentDark : UiTheme.Accent);
+                using (var fp = new Pen(focus, Math.Max(1f, S(1))))
+                using (var fr = UiTheme.Round(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), Math.Max(1, rad - 1)))
+                    g.DrawPath(fp, fr);
             }
             TextRenderer.DrawText(g, Text, Font, ClientRectangle, fg,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
@@ -477,99 +484,6 @@ namespace ImeReconvert
         }
     }
 
-    // ---------------- Fluent 复选（圆角勾选） ----------------
-    internal sealed class FluentCheckBox : Control
-    {
-        private readonly bool _dark;
-        private bool _checked, _hover;
-        public event EventHandler CheckedChanged;
-
-        public FluentCheckBox(bool dark)
-        {
-            _dark = dark;
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
-                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
-                     ControlStyles.SupportsTransparentBackColor, true);
-            BackColor = Color.Transparent;
-            Font = UiTheme.Font(10.5f);
-            Height = 26;
-            Cursor = Cursors.Hand;
-            SetStyle(ControlStyles.Selectable, true);
-        }
-
-        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-        public bool Checked
-        {
-            get => _checked;
-            set { if (_checked != value) { _checked = value; Invalidate(); CheckedChanged?.Invoke(this, EventArgs.Empty); } }
-        }
-
-        public int PreferredWidth => (int)(18 * (DeviceDpi / 96f)) + 10 + TextRenderer.MeasureText(Text, Font).Width + 4;
-
-        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
-
-        protected override void OnMouseUp(MouseEventArgs e)
-        {
-            if (e.Button == MouseButtons.Left && Enabled) Checked = !Checked;
-            base.OnMouseUp(e);
-        }
-
-        protected override bool IsInputKey(Keys keyData)
-        {
-            if (keyData == Keys.Space) return true;
-            return base.IsInputKey(keyData);
-        }
-
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            if (e.KeyCode == Keys.Space && Enabled) { Checked = !Checked; e.Handled = true; }
-            base.OnKeyDown(e);
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-            float s = DeviceDpi / 96f;
-            int box = (int)(18 * s);
-            int by = (Height - box) / 2;
-            var boxR = new Rectangle(0, by, box, box);
-
-            if (_checked)
-            {
-                using (var path = UiTheme.Round(boxR, (int)(4 * s)))
-                using (var b = new SolidBrush(_dark ? UiTheme.AccentDark : UiTheme.Accent))
-                    g.FillPath(b, path);
-                using (var pen = new Pen(_dark ? Color.Black : Color.White, 1.7f * s))
-                {
-                    var pts = new[]
-                    {
-                        new PointF(boxR.X + box * 0.24f, boxR.Y + box * 0.52f),
-                        new PointF(boxR.X + box * 0.43f, boxR.Y + box * 0.70f),
-                        new PointF(boxR.X + box * 0.76f, boxR.Y + box * 0.31f)
-                    };
-                    g.DrawLines(pen, pts);
-                }
-            }
-            else
-            {
-                var border = _hover ? (_dark ? UiTheme.AccentDark : UiTheme.Accent)
-                    : (_dark ? Color.FromArgb(130, 130, 130) : Color.FromArgb(120, 120, 120));
-                using (var path = UiTheme.Round(boxR, (int)(4 * s)))
-                using (var pen = new Pen(border, 1.4f * s))
-                    g.DrawPath(pen, path);
-            }
-
-            var fg = _dark ? UiTheme.DarkFg : UiTheme.LightFg;
-            TextRenderer.DrawText(g, Text, Font,
-                new Rectangle(box + (int)(10 * s), 0, Width - box - (int)(10 * s), Height),
-                fg, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
-        }
-    }
-
     // ---------------- Fluent 下拉（自绘 + WinUI 3 动效弹层） ----------------
     internal sealed class FluentComboBox : Control
     {
@@ -598,7 +512,9 @@ namespace ImeReconvert
             Font = UiTheme.Font(10.5f);
             Height = 34;
             Cursor = Cursors.Hand;
+            AccessibleRole = AccessibleRole.ComboBox;
             SetStyle(ControlStyles.Selectable, true);
+            TabStop = true;
             _anim = new System.Windows.Forms.Timer { Interval = 15 };
             _anim.Tick += (s, e) => TickAnim();
         }
@@ -697,6 +613,9 @@ namespace ImeReconvert
             }
             Invalidate();
         }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
@@ -799,6 +718,7 @@ namespace ImeReconvert
                 Color baseBdr = _dark ? UiTheme.DarkBorder : UiTheme.LightBorder;
                 Color hovBdr = _dark ? UiTheme.DarkBorderHover : UiTheme.LightBorderHover;
                 border = UiTheme.Lerp(baseBdr, hovBdr, visHover);
+                if (Focused) border = _dark ? UiTheme.AccentDark : UiTheme.Accent;
 
                 fg = _dark ? UiTheme.DarkFg : UiTheme.LightFg;
                 hint = _dark ? UiTheme.DarkHint : UiTheme.LightHint;

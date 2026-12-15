@@ -1,0 +1,10 @@
+TrayContext created: ImeReconvert.TrayContext
+True
+STATE1 fg=0x4430D42 ime=0xAF0968 open=1 conv=0x1 hkl=0x8040804 title=ImeReconvert WeChat E2E
+STATE2 after set open0 fg=0x4430D42 ime=0xAF0968 open=0 conv=0x1 hkl=0x8040804 title=ImeReconvert WeChat E2E
+BUF_AFTER_LETTERS=[nihao]
+TEXT_AFTER_LETTERS=[nihao]
+TRIGGER_RETURN=1
+AFTER_TRIGGER text=[] fg=0x4430D42 ime=0xAF0968 open=1 conv=0x1 hkl=0x8040804 title=ImeReconvert WeChat E2E
+SPACE_RET=2
+AFTER_SPACE text=[你好] fg=0x4430D42 ime=0xAF0968 open=1 conv=0x1 hkl=0x8040804 title=ImeReconvert WeChat E2E

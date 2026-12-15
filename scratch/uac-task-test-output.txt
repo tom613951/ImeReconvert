@@ -1,0 +1,66 @@
+����: ϵͳ�Ҳ���ָ�����ļ���
+
+BEFORE IsEnabled=False
+XML_HAS_HIGHEST=True XML_HAS_LOGON=True XML_LEN=1610
+CREATE_EXIT=0
+
+�ļ���: \
+������                                   �´�����ʱ��           ģʽ           
+======================================== ====================== ===============
+ImeReconvertAutoStart                    N/A                    ����           
+AFTER_CREATE IsEnabled=True
+SCHEDULED_TASK State=Ready RunLevel=Highest UserId=X Execute=C:\Users\X\Desktop\dsh\github\ime\bin\Release\net10.0-windows\ImeReconvert.exe WorkingDirectory=C:\Users\X\Desktop\dsh\github\ime\bin\Release\net10.0-windows
+---TASK QUERY---
+TaskName:                             \ImeReconvertAutoStart
+Status:                               Ready
+Logon Mode:                           Interactive only
+Task To Run:                          C:\Users\X\Desktop\dsh\github\ime\bin\Release\net10.0-windows\ImeReconvert.exe 
+Run As User:                          X
+Schedule Type:                        At logon time
+---XML---
+<Triggers>
+
+    <LogonTrigger>
+
+      <UserId>Z\X</UserId>
+
+    </LogonTrigger>
+
+  </Triggers>
+
+  <Actions Context="Author">
+
+    <Exec>
+
+      <Command>C:\Users\X\Desktop\dsh\github\ime\bin\Release\net10.0-windows\ImeReconvert.exe</Command>
+
+      <WorkingDirectory>C:\Users\X\Desktop\dsh\github\ime\bin\Release\net10.0-windows</WorkingDirectory>
+
+    </Exec>
+
+  </Actions>
+---RUN TASK---
+SUCCESS: Attempted to run the scheduled task "ImeReconvertAutoStart".
+
+
+ Id ProcessName  StartTime
+ -- -----------  ---------
+560 ImeReconvert 2026/12/15 17:07:57
+
+
+LOG_TAIL=2026-12-15 17:06:41.123  convert done | 2026-12-15 17:07:27.889  started. trigger=F9 toggle=Shift | 2026-12-15 17:07:57.515  started. trigger=F9 toggle=Shift
+---DISABLE---
+
+�ļ���: \
+������                                   �´�����ʱ��           ģʽ           
+======================================== ====================== ===============
+ImeReconvertAutoStart                    N/A                    ����           
+����: ϵͳ�Ҳ���ָ�����ļ���
+
+SETENABLED_FALSE ok=True err=
+����: ϵͳ�Ҳ���ָ�����ļ���
+
+AFTER_DISABLE IsEnabled=False
+ERROR: The system cannot find the file specified.
+
+

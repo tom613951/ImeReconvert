@@ -34,14 +34,12 @@ namespace ImeReconvert
                 var psi = new ProcessStartInfo("schtasks.exe", $"/Query /TN \"{TaskName}\"")
                 {
                     CreateNoWindow = true,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
+                    UseShellExecute = false
                 };
                 using (var p = Process.Start(psi))
                 {
                     if (p == null) return false;
-                    p.WaitForExit(5000);
+                    if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } return false; }
                     return p.ExitCode == 0;
                 }
             }
@@ -200,9 +198,25 @@ $@"<?xml version=""1.0"" encoding=""UTF-16""?>
                         error = "无法启动 schtasks.exe。";
                         return false;
                     }
-                    string stdErr = isAdmin ? p.StandardError.ReadToEnd() : "";
-                    string stdOut = isAdmin ? p.StandardOutput.ReadToEnd() : "";
-                    p.WaitForExit(15000);
+                    string stdErr = "", stdOut = "";
+                    if (isAdmin)
+                    {
+                        var stdErrTask = p.StandardError.ReadToEndAsync();
+                        var stdOutTask = p.StandardOutput.ReadToEndAsync();
+                        if (!p.WaitForExit(15000))
+                        {
+                            try { p.Kill(); } catch { }
+                            error = "schtasks 执行超时。";
+                            return false;
+                        }
+                        stdErr = stdErrTask.GetAwaiter().GetResult();
+                        stdOut = stdOutTask.GetAwaiter().GetResult();
+                    }
+                    else if (!p.WaitForExit(15000))
+                    {
+                        error = "等待管理员授权超时。";
+                        return false;
+                    }
                     if (p.ExitCode != 0)
                     {
                         string detail = (stdErr + " " + stdOut).Trim();

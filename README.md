@@ -3,7 +3,7 @@
 > **英文 / CapsLock 状态下误打的拼音，一键回灌给系统输入法转为中文候选。**
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square)
-![Framework](https://img.shields.io/badge/.NET-9.0%20Windows-512BD4?style=flat-square)
+![Framework](https://img.shields.io/badge/.NET-10.0%20Windows-512BD4?style=flat-square)
 ![Architecture](https://img.shields.io/badge/IME-Win32%20%2F%20IMM32%20%2F%20TSF-2EA44F?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
 
@@ -56,8 +56,8 @@
 
 | 版本 | Release 文件名 / 本地路径 | 说明 |
 |---|---|---|
-| **便携版**（推荐） | `ImeReconvert-v1.0.1-portable-win-x64.exe`（本地 `dist\ImeReconvert.exe`） | 自包含 .NET 9 运行时，单文件约 100 MB，双击即用 |
-| **轻量版** | `ImeReconvert-v1.0.1-lite-win-x64.exe`（本地 `dist-lite\ImeReconvert.exe`） | 约 0.4 MB，需本机已安装 [.NET 9 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/9.0) |
+| **便携版**（推荐） | `ImeReconvert-v1.0.1-portable-win-x64.exe`（本地 `dist\ImeReconvert.exe`） | 自包含 .NET 10 运行时，单文件约 100 MB，双击即用 |
+| **轻量版** | `ImeReconvert-v1.0.1-lite-win-x64.exe`（本地 `dist-lite\ImeReconvert.exe`） | 约 0.4 MB，需本机已安装 [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) |
 
 ### 2. 首次配置
 
@@ -91,7 +91,8 @@
 ### 环境要求
 
 - Windows 10 / 11 (x64)
-- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)（或兼容编译目标 `net9.0-windows` 的更高版本 .NET SDK）
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)（或兼容编译目标 `net10.0-windows` 的更高版本 .NET SDK）
+- 无第三方 NuGet 依赖，仅使用 .NET 10 Windows Desktop 框架（`Microsoft.WindowsDesktop.App`）
 
 ### 构建、自测与打包
 
@@ -100,7 +101,7 @@
 dotnet build .\ImeReconvert.csproj -c Release
 
 # 2. 运行内置单元测试与 UI/状态机自测（输出 SELF_TEST_PASS 且退出码为 0）
-.\bin\Release\net9.0-windows\ImeReconvert.exe --self-test
+.\bin\Release\net10.0-windows\ImeReconvert.exe --self-test
 
 # 3. 发布轻量单文件版（依赖桌面运行时）
 dotnet publish .\ImeReconvert.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o .\dist-lite

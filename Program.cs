@@ -7,7 +7,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace ImeReconvert
@@ -50,6 +49,8 @@ namespace ImeReconvert
         public const ushort VK_END = 0x23;
         public const ushort VK_C = 0x43;
         public const ushort VK_ESCAPE = 0x1B;
+        public const ushort VK_LWIN = 0x5B;
+        public const ushort VK_RWIN = 0x5C;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct KBDLLHOOKSTRUCT { public uint vkCode, scanCode, flags, time; public IntPtr dwExtraInfo; }
@@ -250,7 +251,6 @@ namespace ImeReconvert
         public string ImeToggle { get; set; } = "Auto";  // Auto=启动时自动探测；也可为 Shift/Ctrl/... 
         public bool AutoCommit { get; set; } = false;
         public bool Beep { get; set; } = true;
-        public bool Seamless { get; set; } = true;   // 无闪烁：先切中文，再原子替换
         public bool Enabled { get; set; } = true;
 
         public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ImeReconvert");
@@ -264,7 +264,7 @@ namespace ImeReconvert
                 if (File.Exists(FilePath))
                 {
                     var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath));
-                    if (s != null) { s.Seamless = true; return s; }
+                    if (s != null) return s;
                 }
             }
             catch { }
@@ -280,6 +280,15 @@ namespace ImeReconvert
     internal static class Hotkey
     {
         public sealed class Parsed { public ushort Vk; public bool Ctrl, Alt, Shift; }
+
+        private static readonly (string Name, Keys Key)[] NamedKeys =
+        {
+            ("`", Keys.Oemtilde), ("-", Keys.OemMinus), ("=", Keys.Oemplus),
+            ("[", Keys.OemOpenBrackets), ("]", Keys.OemCloseBrackets), ("\\", Keys.OemPipe),
+            (";", Keys.OemSemicolon), ("'", Keys.OemQuotes), (",", Keys.Oemcomma),
+            (".", Keys.OemPeriod), ("/", Keys.OemQuestion), ("Space", Keys.Space),
+            ("Enter", Keys.Enter), ("Tab", Keys.Tab), ("Esc", Keys.Escape), ("Backspace", Keys.Back)
+        };
 
         public static bool TryParse(string text, out Parsed p)
         {
@@ -304,6 +313,7 @@ namespace ImeReconvert
             vk = 0;
             if (string.IsNullOrEmpty(name)) return false;
             name = name.Trim();
+            if (name.Length > 1 && name.IndexOf(',') >= 0) return false;
             if (name.Length == 1)
             {
                 char c = char.ToUpperInvariant(name[0]);
@@ -311,8 +321,22 @@ namespace ImeReconvert
             }
             if ((name[0] == 'F' || name[0] == 'f') && int.TryParse(name.Substring(1), out int fn) && fn >= 1 && fn <= 24)
             { vk = (ushort)(0x70 + (fn - 1)); return true; }
-            if (Enum.TryParse<Keys>(name, true, out Keys k)) { vk = (ushort)k; return true; }
+            foreach (var nk in NamedKeys)
+                if (string.Equals(nk.Name, name, StringComparison.OrdinalIgnoreCase)) { vk = (ushort)nk.Key; return true; }
+            if (!int.TryParse(name, out _) && Enum.TryParse<Keys>(name, true, out Keys k) && (int)k > 0 && (int)k <= 0xFFFF && !IsModifierKey(k)) { vk = (ushort)k; return true; }
             return false;
+        }
+
+        internal static bool IsModifierKey(Keys k)
+        {
+            switch (k)
+            {
+                case Keys.ShiftKey: case Keys.ControlKey: case Keys.Menu:
+                case Keys.LShiftKey: case Keys.RShiftKey: case Keys.LControlKey: case Keys.RControlKey: case Keys.LMenu: case Keys.RMenu:
+                case Keys.LWin: case Keys.RWin: case Keys.Shift: case Keys.Control: case Keys.Alt:
+                    return true;
+                default: return false;
+            }
         }
 
         public static string Build(Keys mods, Keys key)
@@ -330,26 +354,9 @@ namespace ImeReconvert
             int code = (int)k;
             if ((code >= 0x41 && code <= 0x5A) || (code >= 0x30 && code <= 0x39)) return ((char)code).ToString();
             if (code >= 0x70 && code <= 0x87) return "F" + (code - 0x70 + 1);
-            switch (k)
-            {
-                case Keys.Oemtilde: return "`";
-                case Keys.OemMinus: return "-";
-                case Keys.Oemplus: return "=";
-                case Keys.OemOpenBrackets: return "[";
-                case Keys.OemCloseBrackets: return "]";
-                case Keys.OemPipe: return "\\";
-                case Keys.OemSemicolon: return ";";
-                case Keys.OemQuotes: return "'";
-                case Keys.Oemcomma: return ",";
-                case Keys.OemPeriod: return ".";
-                case Keys.OemQuestion: return "/";
-                case Keys.Space: return "Space";
-                case Keys.Enter: return "Enter";
-                case Keys.Tab: return "Tab";
-                case Keys.Escape: return "Esc";
-                case Keys.Back: return "Backspace";
-                default: return k.ToString();
-            }
+            foreach (var nk in NamedKeys)
+                if (nk.Key == k) return nk.Name;
+            return k.ToString();
         }
     }
 
@@ -373,6 +380,8 @@ namespace ImeReconvert
 
         private NotifyIcon _tray;
         private SettingsForm _openSettingsForm;
+        private Win11MenuForm _openMenu;
+        private static readonly object LogLock = new object();
 
         public TrayContext()
         {
@@ -405,14 +414,14 @@ namespace ImeReconvert
                 _settings.ImeToggle = k;
                 _settings.Save();
                 Log("auto-detect toggle=" + k);
-                _tray.ShowBalloonTip(2500, "已自动识别切换键", "输入法中/英切换键：" + k, ToolTipIcon.Info);
+                if (_tray != null) _tray.ShowBalloonTip(2500, "已自动识别切换键", "输入法中/英切换键：" + k, ToolTipIcon.Info);
             }
             else
             {
                 Log("auto-detect toggle failed");
                 _settings.ImeToggle = "Shift"; // 兜底为最常见的 Shift，避免每次启动重复探测
                 _settings.Save();
-                _tray.ShowBalloonTip(2500, "未能自动识别切换键", "已暂用 Shift；可在设置里手动选择", ToolTipIcon.Warning);
+                if (_tray != null) _tray.ShowBalloonTip(2500, "未能自动识别切换键", "已暂用 Shift；可在设置里手动选择", ToolTipIcon.Warning);
             }
         }
 
@@ -448,6 +457,7 @@ namespace ImeReconvert
 
         private void ShowTrayMenu()
         {
+            if (_openMenu != null && !_openMenu.IsDisposed) _openMenu.Close();
             var items = new List<Win11MenuItem>();
             items.Add(new Win11MenuItem { Text = "设置…", Hint = _settings.Trigger, Icon = IconKind.Settings, Act = OpenSettings });
             items.Add(new Win11MenuItem
@@ -471,7 +481,10 @@ namespace ImeReconvert
             items.Add(new Win11MenuItem { Text = "打开配置文件", Hint = "settings.json", Icon = IconKind.Config, Act = () => { _settings.Save(); OpenFile(AppSettings.FilePath); } });
             items.Add(Win11MenuItem.Sep());
             items.Add(new Win11MenuItem { Text = "退出", Icon = IconKind.Exit, Act = ExitApp });
-            new Win11MenuForm(items).ShowAt(Cursor.Position);
+            var menu = new Win11MenuForm(items);
+            _openMenu = menu;
+            menu.FormClosed += (s, e) => { if (_openMenu == menu) _openMenu = null; };
+            menu.ShowAt(Cursor.Position);
         }
 
         private void OpenSettings()
@@ -497,7 +510,6 @@ namespace ImeReconvert
                     _settings.ImeToggle = f.ImeToggle;
                     _settings.AutoCommit = f.AutoCommit;
                     _settings.Beep = f.Beep;
-                    _settings.Seamless = true;
                     _settings.Save();
 
                     if (f.AutoStart != curAutoStart && !StartupManager.SetEnabled(f.AutoStart, out string err))
@@ -534,15 +546,30 @@ namespace ImeReconvert
 
         private void OpenFile(string path)
         {
-            try { if (File.Exists(path)) System.Diagnostics.Process.Start("notepad.exe", path); }
+            try
+            {
+                if (!File.Exists(path)) return;
+                var psi = new System.Diagnostics.ProcessStartInfo("notepad.exe") { UseShellExecute = false };
+                psi.ArgumentList.Add(path);
+                System.Diagnostics.Process.Start(psi);
+            }
             catch { }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (_kbHook != IntPtr.Zero) { Native.UnhookWindowsHookEx(_kbHook); _kbHook = IntPtr.Zero; }
+                if (_mouseHook != IntPtr.Zero) { Native.UnhookWindowsHookEx(_mouseHook); _mouseHook = IntPtr.Zero; }
+                if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
+            }
+            base.Dispose(disposing);
         }
 
         private void ExitApp()
         {
-            if (_kbHook != IntPtr.Zero) Native.UnhookWindowsHookEx(_kbHook);
-            if (_mouseHook != IntPtr.Zero) Native.UnhookWindowsHookEx(_mouseHook);
-            _tray.Visible = false; _tray.Dispose();
+            Dispose();
             ExitThread();
         }
 
@@ -580,17 +607,17 @@ namespace ImeReconvert
                     }
                     else if (IsLetter(vk))
                     {
-                        bool modHeld = Native.Down(Native.VK_CONTROL) || Native.Down(Native.VK_MENU);
-                        ApplyTrackedChar(_buf, char.ToLower((char)vk), modHeld, false, ref _lastTick, Environment.TickCount, IDLE_MS);
+                        bool modHeld = Native.Down(Native.VK_CONTROL) || Native.Down(Native.VK_MENU) || Native.Down(Native.VK_LWIN) || Native.Down(Native.VK_RWIN);
+                        ApplyTrackedChar(_buf, char.ToLowerInvariant((char)vk), modHeld, false, ref _lastTick, Environment.TickCount, IDLE_MS);
                     }
                     else if (vk == Native.VK_SPACE)
                     {
-                        bool modHeld = Native.Down(Native.VK_CONTROL) || Native.Down(Native.VK_MENU) || Native.Down(Native.VK_SHIFT);
+                        bool modHeld = Native.Down(Native.VK_CONTROL) || Native.Down(Native.VK_MENU) || Native.Down(Native.VK_SHIFT) || Native.Down(Native.VK_LWIN) || Native.Down(Native.VK_RWIN);
                         ApplyTrackedChar(_buf, ' ', modHeld, true, ref _lastTick, Environment.TickCount, IDLE_MS);
                     }
                     else if (vk == Native.VK_BACK)
                     {
-                        bool modHeld = Native.Down(Native.VK_CONTROL) || Native.Down(Native.VK_MENU);
+                        bool modHeld = Native.Down(Native.VK_CONTROL) || Native.Down(Native.VK_MENU) || Native.Down(Native.VK_LWIN) || Native.Down(Native.VK_RWIN);
                         ApplyBackspace(_buf, modHeld, ref _lastTick, Environment.TickCount, IDLE_MS);
                     }
                     else if (IsBoundary(vk)) _buf.Clear();
@@ -619,16 +646,17 @@ namespace ImeReconvert
 
         private static bool IsLetter(ushort vk) => vk >= 0x41 && vk <= 0x5A;
 
-        private static bool IsBoundary(ushort vk)
+        internal static bool IsBoundary(ushort vk)
         {
             if (vk >= 0x30 && vk <= 0x39) return true; // 数字（选词）
+            if (vk >= 0x60 && vk <= 0x69) return true; // 小键盘数字
             switch (vk)
             {
-                case 0x0D: case 0x1B:
+                case 0x09: case 0x0D: case 0x1B: case 0x2D:
                 case 0x25: case 0x26: case 0x27: case 0x28:
                 case 0x24: case 0x23: case 0x21: case 0x22: case 0x2E:
                 case 0xBE: case 0xBC: case 0xBA: case 0xBF:
-                case 0xBD: case 0xBB: case 0xDC: case 0xDE: case 0xDB: case 0xDD:
+                case 0xBD: case 0xBB: case 0xDC: case 0xDE: case 0xDB: case 0xDD: case 0xC0:
                     return true;
                 default: return false;
             }
@@ -835,13 +863,14 @@ namespace ImeReconvert
         // ---------------- 核心：回灌 ----------------
         private void DoConvert(string s, string imeDiag = "", bool capsWasOn = false)
         {
-            Log("convert start: '" + s + "' toggle=" + _settings.ImeToggle + " seamless=" + _settings.Seamless + " caps=" + capsWasOn + " front='" + FrontTitle() + "' " + imeDiag);
+            Log("convert start: '" + s + "' toggle=" + _settings.ImeToggle + " caps=" + capsWasOn + " front='" + FrontTitle() + "' " + imeDiag);
             if (_settings.Beep) { try { SystemSounds.Beep.Play(); } catch { } }
 
             EnsureModifiersReleased();
 
             bool shiftToggle = ToggleUsesShift(_settings.ImeToggle);
-            if (_settings.Seamless && !shiftToggle)
+            bool converted = false;
+            if (!shiftToggle)
             {
                 int r;
                 try { r = TrySelectReplace(s, capsWasOn); }
@@ -850,6 +879,7 @@ namespace ImeReconvert
                 if (r == 1)
                 {
                     // 已就地替换成组合串
+                    converted = true;
                 }
                 else
                 {
@@ -862,7 +892,7 @@ namespace ImeReconvert
                     {
                         // 还没切过中英，安全地退回“清空再输入”
                         Log("  fallback clear+retype");
-                        DoClearRetype(s, capsWasOn);
+                        converted = DoClearRetype(s, capsWasOn);
                     }
                     else
                     {
@@ -875,12 +905,11 @@ namespace ImeReconvert
             }
             else
             {
-                if (_settings.Seamless && shiftToggle)
-                    Log("  切换键是 Shift，选中与切中英冲突 -> 改用清空再输入");
-                DoClearRetype(s, capsWasOn);
+                Log("  切换键是 Shift，选中与切中英冲突 -> 改用清空再输入");
+                converted = DoClearRetype(s, capsWasOn);
             }
 
-            if (_settings.AutoCommit) { Thread.Sleep(130); Native.Tap(Native.VK_SPACE); }
+            if (converted && _settings.AutoCommit) { Thread.Sleep(130); Native.Tap(Native.VK_SPACE); }
             Log("convert done");
         }
 
@@ -1021,10 +1050,10 @@ namespace ImeReconvert
             return typeEv;
         }
 
-        private void DoClearRetype(string s, bool capsWasOn)
+        private bool DoClearRetype(string s, bool capsWasOn)
         {
             // 先切中文并校验确实已进入中文态，再分两批完成"退格"与"重打"，避免输入法在未切换或清字竞态下输出英文
-            if (!SwitchToChineseAndVerify(capsWasOn)) return;
+            if (!SwitchToChineseAndVerify(capsWasOn)) return false;
 
             var backEv = new List<Native.KeyEv>();
             for (int i = 0; i < s.Length; i++) { backEv.Add(new Native.KeyEv(Native.VK_BACK, false)); backEv.Add(new Native.KeyEv(Native.VK_BACK, true)); }
@@ -1034,11 +1063,7 @@ namespace ImeReconvert
 
             Native.SendEvents(BuildRetypeEvents(s));
             Log("  clear+retype (verified) '" + s + "'");
-        }
-
-        private static void TypeAscii(string s)
-        {
-            foreach (char c in s) Native.Tap((ushort)char.ToUpperInvariant(c));
+            return true;
         }
 
         private static string FrontTitle()
@@ -1053,8 +1078,14 @@ namespace ImeReconvert
             try
             {
                 Directory.CreateDirectory(AppSettings.Dir);
-                File.AppendAllText(AppSettings.LogPath,
-                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "  " + msg + Environment.NewLine);
+                lock (LogLock)
+                {
+                    var fi = new FileInfo(AppSettings.LogPath);
+                    if (fi.Exists && fi.Length > 1024 * 1024)
+                        File.Move(AppSettings.LogPath, AppSettings.LogPath + ".old", true);
+                    File.AppendAllText(AppSettings.LogPath,
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "  " + msg + Environment.NewLine);
+                }
             }
             catch { }
         }
@@ -1185,7 +1216,11 @@ namespace ImeReconvert
                 return;
             }
 
-            Application.Run(new TrayContext());
+            using (var single = new System.Threading.Mutex(true, "ImeReconvert_SingleInstance", out bool isFirst))
+            {
+                if (!isFirst) return;
+                Application.Run(new TrayContext());
+            }
         }
 
         private static void PumpMs(int ms)
@@ -1378,6 +1413,27 @@ namespace ImeReconvert
 
                 if (TrayContext.IsPlausiblePinyin("   "))
                     failures.Add("Test 11e failed: whitespace-only should not be plausible pinyin");
+
+                // 12) Hotkey parse and buffer boundary coverage
+                if (!Hotkey.TryParse("Ctrl+Alt+R", out var hk) || !hk.Ctrl || !hk.Alt || hk.Shift || hk.Vk != (ushort)Keys.R)
+                    failures.Add("Test 12a failed: Ctrl+Alt+R not parsed");
+                if (!Hotkey.TryParse("F9", out hk) || hk.Ctrl || hk.Alt || hk.Shift || hk.Vk != 0x78)
+                    failures.Add("Test 12b failed: F9 not parsed");
+                if (Hotkey.TryParse("Ctrl+Alt", out _))
+                    failures.Add("Test 12c failed: modifier-only hotkey should be rejected");
+                if (Hotkey.TryParse("ControlKey", out _) || Hotkey.TryParse("ShiftKey", out _) || Hotkey.TryParse("LWin", out _) || Hotkey.TryParse("A, B", out _))
+                    failures.Add("Test 12c2 failed: modifier key name or comma list should be rejected");
+                if (!Hotkey.TryParse(Hotkey.Build(Keys.Control, Keys.OemSemicolon), out hk) || !hk.Ctrl || hk.Vk != (ushort)Keys.OemSemicolon)
+                    failures.Add("Test 12c3 failed: Ctrl+; round-trip failed");
+                if (Hotkey.Build(Keys.Control | Keys.Alt, Keys.R) != "Ctrl+Alt+R")
+                    failures.Add("Test 12d failed: Hotkey.Build mismatch");
+                if (!TrayContext.IsBoundary(0x09) || !TrayContext.IsBoundary(0x60) || !TrayContext.IsBoundary(0xC0) || TrayContext.IsBoundary(0x41))
+                    failures.Add("Test 12e failed: boundary key set incomplete");
+                foreach (var special in new[] { Keys.Oemtilde, Keys.OemMinus, Keys.Oemplus, Keys.OemOpenBrackets, Keys.OemCloseBrackets, Keys.OemPipe, Keys.OemSemicolon, Keys.OemQuotes, Keys.Oemcomma, Keys.OemPeriod, Keys.OemQuestion, Keys.Space, Keys.Enter, Keys.Tab, Keys.Escape, Keys.Back })
+                    if (!Hotkey.TryParse(Hotkey.KeyName(special), out hk) || hk.Vk != (ushort)special)
+                        failures.Add("Test 12f failed: KeyName round-trip for " + special);
+                if (Hotkey.TryParse("999", out _))
+                    failures.Add("Test 12g failed: numeric text should not parse as key");
 
                 using (var m = new Win11MenuForm(SampleItems()))
                 {

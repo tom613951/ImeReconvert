@@ -32,6 +32,7 @@ namespace ImeReconvert
                 TopMost = true,
                 StartPosition = FormStartPosition.CenterScreen,
                 FormBorderStyle = FormBorderStyle.FixedToolWindow,
+                ControlBox = false,
                 Text = "自动检测输入法切换键",
                 ShowInTaskbar = false,
                 AutoScaleMode = AutoScaleMode.None,
@@ -86,6 +87,7 @@ namespace ImeReconvert
                     string[] cands = { "Shift", "Ctrl", "Ctrl+Space", "Shift+Space" };
                     foreach (var c in cands)
                     {
+                        if (f.IsDisposed || !f.Visible) break;
                         bool before = EnglishMode(tb);
                         SendToggle(c);
                         Pump(240);
@@ -129,13 +131,13 @@ namespace ImeReconvert
         {
             switch (name)
             {
-                case "Shift": Native.Tap(0xA0); break;
-                case "Ctrl": Native.Tap(0xA2); break;
-                case "Alt": Native.Tap(0xA4); break;
+                case "Shift": Native.Tap(0xA0, 20); break;
+                case "Ctrl": Native.Tap(0xA2, 20); break;
+                case "Alt": Native.Tap(0xA4, 20); break;
                 case "Ctrl+Space":
-                    Native.SendKey(0xA2, false); Thread.Sleep(15); Native.Tap(Native.VK_SPACE); Native.SendKey(0xA2, true); break;
+                    Native.SendKey(0xA2, false); Thread.Sleep(15); Native.Tap(Native.VK_SPACE, 15); Native.SendKey(0xA2, true); break;
                 case "Shift+Space":
-                    Native.SendKey(0xA0, false); Thread.Sleep(15); Native.Tap(Native.VK_SPACE); Native.SendKey(0xA0, true); break;
+                    Native.SendKey(0xA0, false); Thread.Sleep(15); Native.Tap(Native.VK_SPACE, 15); Native.SendKey(0xA0, true); break;
                 default: Native.Tap(0xA0); break;
             }
         }
